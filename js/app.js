@@ -229,7 +229,7 @@ async function handleFiles(files) {
 }
 
 $('#load-sample').addEventListener('click', async () => {
-  const f = new File([SAMPLE_BOOK], 'Welcome to Readwell.md', { type: 'text/markdown' });
+  const f = new File([SAMPLE_BOOK], 'Welcome to Audioworks.md', { type: 'text/markdown' });
   await handleFiles([f]);
 });
 
@@ -1084,7 +1084,7 @@ $('#notebook-export').onclick = async () => {
     await ensureChapterTitles(b);
     parts.push(notesMarkdown(b, ns));
   }
-  download('Readwell notebook.md', parts.join('\n---\n\n'));
+  download('Audioworks notebook.md', parts.join('\n---\n\n'));
 };
 
 async function renderNotebook() {

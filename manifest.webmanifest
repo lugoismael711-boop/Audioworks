@@ -1,6 +1,6 @@
 {
-  "name": "Readwell — read, listen & take notes",
-  "short_name": "Readwell",
+  "name": "Audioworks — read, listen & take notes",
+  "short_name": "Audioworks",
   "description": "Ebook reader and audiobook player with highlights and notes. Everything stays on your device.",
   "start_url": "./",
   "scope": "./",

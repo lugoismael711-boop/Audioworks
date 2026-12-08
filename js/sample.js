@@ -1,7 +1,7 @@
 // A short original sample book that doubles as a guide.
-export const SAMPLE_BOOK = `# Welcome to Readwell
+export const SAMPLE_BOOK = `# Welcome to Audioworks
 
-Readwell is a quiet place for books. It is an ebook reader and an audiobook player in one, with a notebook that remembers what mattered to you.
+Audioworks is a quiet place for books. It is an ebook reader and an audiobook player in one, with a notebook that remembers what mattered to you.
 
 Everything you add stays on this device. There is no account, no cloud and no tracking. Your books, your progress and your notes live in your browser's own storage.
 
@@ -27,7 +27,7 @@ All your notes from every book collect in the **Notebook**, which you can open f
 
 # Listening
 
-Readwell plays audiobooks too. Add MP3, M4B, M4A, AAC, OGG, FLAC or WAV files. If an audiobook comes as many files, select them all at once and they become one book with chapters in order.
+Audioworks plays audiobooks too. Add MP3, M4B, M4A, AAC, OGG, FLAC or WAV files. If an audiobook comes as many files, select them all at once and they become one book with chapters in order.
 
 The player has the controls you would expect: back fifteen seconds, forward thirty, playback speed from 0.75× to 3×, and a sleep timer that pauses after a set time or at the end of a chapter.
 
@@ -35,7 +35,7 @@ Tap **Bookmark + note** while listening to save the exact moment with a note —
 
 # Reading and listening together
 
-Have both the ebook and the audiobook of the same title? Select the ebook and the audio files together when you add them, and Readwell joins them into one book. You can also add audio to any book later from its **⋯** menu in the library.
+Have both the ebook and the audiobook of the same title? Select the ebook and the audio files together when you add them, and Audioworks joins them into one book. You can also add audio to any book later from its **⋯** menu in the library.
 
 Switch between the page and the player with the **headphones** and **Read** buttons. Your place in each is saved separately, and the small player at the bottom of the screen keeps playing while you browse.
 
