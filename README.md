@@ -1,4 +1,4 @@
-# Audioworks
+# Readwell
 
 An ebook reader and audiobook player in one, with highlights, notes and audio bookmarks.
 It runs in the browser and you can install it like an app. Everything stays on your device.
@@ -32,7 +32,7 @@ It runs in the browser and you can install it like an app. Everything stays on y
 - Export notes as Markdown for one book or for all of them
 
 **Sync across iPhone, iPad and computer (Google Drive)**
-- Sign in with Google once on each device. Audioworks keeps a **Audioworks** folder in your Drive with the ebook files, audiobook tracks, highlights, notes, bookmarks and your place in every book.
+- Sign in with Google once on each device. Readwell keeps a **Readwell** folder in your Drive with the ebook files, audiobook tracks, highlights, notes, bookmarks and your place in every book.
 - It uses Google's `drive.file` permission, so it can only see the files it created.
 - Positions and notes merge between devices: the newest position wins, and notes from every device are kept. If you've read further on another device, it offers to jump there.
 - Ebooks download automatically. Audiobook tracks download when you play them, with the next two fetched ahead.
@@ -65,9 +65,9 @@ After the first visit it works offline, through the service worker.
 ## Turning on Google Drive sync (one-time setup)
 Sync needs a Google **Client ID**. It's public and not a password. Without it the app still works, just without sync.
 
-1. Go to <https://console.cloud.google.com/> and create a project named **Audioworks**.
+1. Go to <https://console.cloud.google.com/> and create a project named **Readwell**.
 2. Open **APIs & Services → Library**, find **Google Drive API** and click **Enable**.
-3. Open **Google Auth Platform**, then **Get started**. Use the app name *Audioworks*, your email, and audience **External**.
+3. Open **Google Auth Platform**, then **Get started**. Use the app name *Readwell*, your email, and audience **External**.
 4. Under **Data access → Add or remove scopes**, add `.../auth/drive.file`.
 5. Under **Audience**, click **Publish app**. The `drive.file` scope doesn't need Google's review.
 6. Under **Clients → Create client**, choose **Web application**:
@@ -78,7 +78,7 @@ Sync needs a Google **Client ID**. It's public and not a password. Without it th
 Sign-in runs entirely in the browser, with no server. Google's sign-ins last about an hour. When the app opens after that, it quickly renews the sign-in with Google in the background. If you read for longer than an hour, the Sync button shows **Reconnect**. Your changes are saved on the device in the meantime.
 
 ## Where your data lives
-Books, audio, progress and notes are stored in the browser's IndexedDB on each device. If you turn on sync, they're also copied to the Audioworks folder in your Google Drive, and nowhere else.
+Books, audio, progress and notes are stored in the browser's IndexedDB on each device. If you turn on sync, they're also copied to the Readwell folder in your Google Drive, and nowhere else.
 Audiobooks are large, so the app asks the browser for persistent storage. Use **Export** to back up your notes.
 Clearing the site's data in the browser deletes your library.
 

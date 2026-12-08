@@ -1,8 +1,8 @@
-// Google Drive sync. Everything Audioworks syncs lives in a "Audioworks" folder in the
+// Google Drive sync. Everything Readwell syncs lives in a "Readwell" folder in the
 // user's own Drive (drive.file scope: the app can only see files it created).
 //
 // Per book, the folder holds:
-//   "<title> - Audioworks data.json"  metadata, reading + listening position, notes  (rwKind=data)
+//   "<title> - Readwell data.json"  metadata, reading + listening position, notes  (rwKind=data)
 //   "<title>.<ext>"                 the original ebook file                       (rwKind=source)
 //   "<title> - cover.<ext>"         cover image                                   (rwKind=cover)
 //   "<title> - 01 <track>.<ext>"    audiobook tracks                              (rwKind=track, rwIndex)
@@ -185,7 +185,7 @@ export class Sync extends EventTarget {
     else {
       const made = await (await this.api(`${API}/files?fields=id`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Audioworks', mimeType: FOLDER_MIME, appProperties: { rwRoot: '1' } }),
+        body: JSON.stringify({ name: 'Readwell', mimeType: FOLDER_MIME, appProperties: { rwRoot: '1' } }),
       })).json();
       this.folderId = made.id;
     }
@@ -329,7 +329,7 @@ export class Sync extends EventTarget {
       if (e) {
         const tomb = jsonBlob({ v: 1, id: d.id, deleted: true, deletedAt: d.at });
         if (e.data) await this.upload({ blob: tomb, fileId: e.data.id });
-        else await this.upload({ blob: tomb, name: 'deleted book - Audioworks data.json', mime: 'application/json', props: { rwBook: d.id, rwKind: 'data' } });
+        else await this.upload({ blob: tomb, name: 'deleted book - Readwell data.json', mime: 'application/json', props: { rwBook: d.id, rwKind: 'data' } });
         for (const f of [e.source, e.cover, ...e.tracks]) if (f) await this.trash(f.id);
         remote.delete(d.id);
       }
@@ -486,7 +486,7 @@ export class Sync extends EventTarget {
         const startedAt = Date.now();
         const data = await this.buildData(book);
         const res = await this.upload({
-          blob: jsonBlob(data), name: `${title} - Audioworks data.json`, mime: 'application/json',
+          blob: jsonBlob(data), name: `${title} - Readwell data.json`, mime: 'application/json',
           props: { rwBook: book.id, rwKind: 'data' }, fileId: e.data?.id,
         });
         e.data = { id: res.id, modifiedTime: res.modifiedTime };
