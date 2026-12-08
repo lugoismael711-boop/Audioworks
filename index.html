@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f3ea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="apple-mobile-web-app-title" content="Readwell">
+  <meta name="description" content="Read ebooks, listen to audiobooks and keep your notes and highlights — all on your device.">
+  <title>Readwell</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <!-- ================= LIBRARY ================= -->
+  <section id="library" class="view">
+    <header class="topbar">
+      <div class="brand"><span class="logo" data-icon="book"></span>Readwell</div>
+      <div class="spacer"></div>
+      <button class="btn ghost sync-btn" id="sync-btn" data-icon="cloud" hidden><span class="sync-dot"></span><span class="lbl" id="sync-lbl">Sync</span></button>
+      <button class="btn ghost" id="open-notebook" data-icon="notebook" title="All notes"><span class="lbl">Notebook</span></button>
+      <label class="btn primary" title="Add ebooks or audiobooks" data-icon="plus">
+        <span class="lbl">Add books</span>
+        <input type="file" id="file-input" multiple hidden
+          accept=".epub,.txt,.md,.markdown,.html,.htm,.xhtml,.pdf,audio/*,.mp3,.m4a,.m4b,.aac,.ogg,.oga,.opus,.wav,.flac">
+      </label>
+    </header>
+
+    <div class="lib-tools">
+      <div class="seg" id="lib-filter" role="tablist">
+        <button class="on" data-f="all">All</button>
+        <button data-f="text">Ebooks</button>
+        <button data-f="audio">Audiobooks</button>
+      </div>
+      <div class="search-box"><span data-icon="search"></span><input id="lib-search" type="search" placeholder="Search your library"></div>
+    </div>
+
+    <div id="install-tip" class="install-tip" hidden>
+      <div><b>Install Readwell on this device</b><br>
+        Tap <span class="share-ic" data-icon="upload"></span> <b>Share</b>, then <b>Add to Home Screen</b>. Open it from your home screen and add your books there: the home-screen app keeps its own library, separate from Safari.</div>
+      <button class="icon-btn sm" id="install-tip-close" data-icon="x" title="Dismiss"></button>
+    </div>
+
+    <div id="book-grid" class="grid"></div>
+
+    <div id="empty" class="empty" hidden>
+      <div class="empty-art" data-icon="book"></div>
+      <h2>Your library is empty</h2>
+      <p>Add <b>EPUB</b>, <b>TXT</b>, <b>Markdown</b>, <b>HTML</b> or <b>PDF</b> ebooks and <b>MP3 / M4B / M4A</b> audiobooks.
+        Drop files anywhere on this page, or use <b>Add books</b>.</p>
+      <p class="muted">Tip: select an ebook <i>and</i> its audio files together to create one combined book you can read and listen to.</p>
+      <button class="btn" id="load-sample">Try a sample book</button>
+    </div>
+    <div id="drop-overlay"><div>Drop ebooks or audio files to add them</div></div>
+  </section>
+
+  <!-- ================= READER ================= -->
+  <section id="reader" class="view" hidden>
+    <header class="topbar reader-top">
+      <button class="icon-btn" id="reader-back" data-icon="back" title="Library"></button>
+      <div class="r-title"><div id="r-book-title"></div><div id="r-chapter-title" class="muted"></div></div>
+      <button class="icon-btn" id="btn-toc" data-icon="toc" title="Contents"></button>
+      <button class="icon-btn" id="btn-search" data-icon="search" title="Search in book"></button>
+      <button class="icon-btn" id="btn-notes" data-icon="note" title="Notes & highlights"></button>
+      <button class="icon-btn" id="btn-tts" data-icon="speak" title="Read aloud"></button>
+      <button class="icon-btn" id="btn-listen" data-icon="headphones" title="Audiobook" hidden></button>
+      <button class="icon-btn" id="btn-settings" data-icon="aa" title="Display settings"></button>
+    </header>
+    <div id="page-area">
+      <div id="viewport"><article id="chapter" class="prose"></article></div>
+      <iframe id="pdf-frame" title="PDF" hidden></iframe>
+    </div>
+    <footer class="reader-foot">
+      <span id="foot-left"></span>
+      <input type="range" id="book-slider" min="0" max="1000" value="0" aria-label="Position in book">
+      <span id="foot-right"></span>
+    </footer>
+  </section>
+
+  <!-- ================= PLAYER ================= -->
+  <section id="player" class="view" hidden>
+    <header class="topbar">
+      <button class="icon-btn" id="player-back" data-icon="back" title="Back"></button>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="btn-read" data-icon="book" hidden><span class="lbl">Read</span></button>
+      <button class="icon-btn" id="btn-pnotes" data-icon="note" title="Notes & bookmarks"></button>
+    </header>
+    <div class="player-body">
+      <div class="p-cover" id="p-cover"></div>
+      <div class="p-meta">
+        <h2 id="p-title"></h2>
+        <div id="p-author" class="muted"></div>
+        <div id="p-track" class="p-track"></div>
+      </div>
+      <div class="p-scrub">
+        <input type="range" id="p-seek" min="0" max="1000" value="0" aria-label="Seek">
+        <div class="p-times"><span id="p-cur">0:00</span><span id="p-left">-0:00</span></div>
+      </div>
+      <div class="p-controls">
+        <button class="icon-btn lg" id="p-prev" data-icon="prev" title="Previous track"></button>
+        <button class="icon-btn lg" id="p-rew" data-icon="rew" title="Back 15 seconds"></button>
+        <button class="play-btn" id="p-play" title="Play / pause"></button>
+        <button class="icon-btn lg" id="p-fwd" data-icon="fwd" title="Forward 30 seconds"></button>
+        <button class="icon-btn lg" id="p-next" data-icon="next" title="Next track"></button>
+      </div>
+      <div class="p-extras">
+        <label class="chip"><span>Speed</span>
+          <select id="p-rate">
+            <option>0.75</option><option>0.9</option><option selected>1</option><option>1.1</option><option>1.25</option>
+            <option>1.5</option><option>1.75</option><option>2</option><option>2.5</option><option>3</option>
+          </select>
+        </label>
+        <label class="chip"><span data-icon="timer"></span>
+          <select id="p-sleep">
+            <option value="0">Sleep off</option><option value="5">5 min</option><option value="15">15 min</option>
+            <option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option>
+            <option value="-1">End of track</option>
+          </select>
+        </label>
+        <button class="chip" id="p-bookmark" data-icon="bookmark"><span>Bookmark + note</span></button>
+      </div>
+      <div class="p-overall"><div class="bar"><i id="p-overall-bar"></i></div><span id="p-overall-txt" class="muted"></span></div>
+      <h3 class="section-h">Tracks</h3>
+      <ol id="p-tracks" class="track-list"></ol>
+    </div>
+  </section>
+
+  <!-- ================= NOTEBOOK (all notes) ================= -->
+  <section id="notebook" class="view" hidden>
+    <header class="topbar">
+      <button class="icon-btn" id="notebook-back" data-icon="back" title="Library"></button>
+      <div class="brand">Notebook</div>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="notebook-export" data-icon="download"><span class="lbl">Export all</span></button>
+    </header>
+    <div class="lib-tools">
+      <div class="search-box"><span data-icon="search"></span><input id="nb-search" type="search" placeholder="Search notes and highlights"></div>
+    </div>
+    <div id="nb-list" class="nb-list"></div>
+  </section>
+
+  <!-- ================= MINI PLAYER ================= -->
+  <div id="mini" hidden>
+    <div class="mini-progress"><i id="mini-bar"></i></div>
+    <button class="mini-info" id="mini-open" title="Open player">
+      <span class="mini-cover" id="mini-cover"></span>
+      <span class="mini-text"><b id="mini-title"></b><small id="mini-sub"></small></span>
+    </button>
+    <button class="icon-btn" id="mini-rew" data-icon="rew" title="Back 15 seconds"></button>
+    <button class="icon-btn mini-play" id="mini-play" title="Play / pause"></button>
+    <button class="icon-btn" id="mini-fwd" data-icon="fwd" title="Forward 30 seconds"></button>
+  </div>
+
+  <!-- ================= SIDE DRAWER ================= -->
+  <div id="scrim" hidden></div>
+  <aside id="drawer" aria-hidden="true">
+    <header class="drawer-head">
+      <h3 id="drawer-title"></h3>
+      <button class="icon-btn" id="drawer-close" data-icon="x" title="Close"></button>
+    </header>
+    <div id="drawer-body"></div>
+  </aside>
+
+  <!-- selection popup -->
+  <div id="sel-pop" hidden>
+    <button class="sw c-yellow" data-color="yellow" title="Yellow"></button>
+    <button class="sw c-green" data-color="green" title="Green"></button>
+    <button class="sw c-blue" data-color="blue" title="Blue"></button>
+    <button class="sw c-pink" data-color="pink" title="Pink"></button>
+    <span class="sep"></span>
+    <button class="pop-btn" data-act="note" data-icon="note"><span>Note</span></button>
+    <button class="pop-btn" data-act="copy" data-icon="copy"><span>Copy</span></button>
+    <button class="pop-btn" data-act="speak" data-icon="speak"><span>Read</span></button>
+    <button class="pop-btn danger" data-act="delete" data-icon="trash" hidden><span>Remove</span></button>
+  </div>
+
+  <!-- dialogs -->
+  <dialog id="ask-dialog">
+    <form method="dialog" onsubmit="return false">
+      <h3 id="ask-title"></h3>
+      <blockquote id="ask-quote" hidden></blockquote>
+      <textarea id="ask-text" rows="5"></textarea>
+      <input id="ask-input" type="text" hidden>
+      <div class="dlg-actions">
+        <button class="btn ghost" id="ask-cancel" type="button">Cancel</button>
+        <button class="btn primary" id="ask-ok" type="button">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="confirm-dialog">
+    <p id="confirm-msg"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" id="confirm-cancel" type="button">Cancel</button>
+      <button class="btn danger" id="confirm-ok" type="button">Delete</button>
+    </div>
+  </dialog>
+  <dialog id="book-dialog">
+    <h3 id="bd-title"></h3>
+    <div class="bd-actions">
+      <button class="menu-item" data-act="edit" data-icon="edit"><span>Edit title &amp; author</span></button>
+      <label class="menu-item" data-icon="headphones"><span>Add audio files…</span><input type="file" id="bd-audio" multiple hidden accept="audio/*,.mp3,.m4a,.m4b,.aac,.ogg,.oga,.opus,.wav,.flac"></label>
+      <label class="menu-item" data-icon="book"><span id="bd-text-lbl">Attach ebook…</span><input type="file" id="bd-text" hidden accept=".epub,.txt,.md,.markdown,.html,.htm,.xhtml,.pdf"></label>
+      <label class="menu-item" data-icon="image"><span>Change cover…</span><input type="file" id="bd-cover" hidden accept="image/*"></label>
+      <button class="menu-item" data-act="export" data-icon="download"><span>Export notes (Markdown)</span></button>
+      <button class="menu-item danger" data-act="delete" data-icon="trash"><span>Delete book</span></button>
+    </div>
+    <div class="dlg-actions"><button class="btn ghost" id="bd-close" type="button">Close</button></div>
+  </dialog>
+
+  <dialog id="sync-dialog">
+    <h3>Sync with Google Drive</h3>
+    <p id="sync-status" class="sync-status"></p>
+    <p id="sync-who" class="muted small"></p>
+    <details class="sync-more">
+      <summary>How syncing works</summary>
+      <p>Readwell keeps your library in a <b>Readwell</b> folder in your own Google Drive: the ebook files, audiobooks, highlights, notes, bookmarks and where you are in each book.
+        It can only see the files it created, nothing else in your Drive.</p>
+      <p>Sign in on each device (iPhone, iPad, computer) with the same Google account. Google keeps you signed in; every so often the app briefly checks in with Google when it opens. Ebooks download automatically. Audiobooks download when you play them, a few tracks ahead, so they don't fill your storage all at once.</p>
+    </details>
+    <div class="dlg-actions">
+      <button class="btn ghost" id="sync-out" type="button" hidden>Sign out</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="sync-close" type="button">Close</button>
+      <button class="btn primary" id="sync-now" type="button" hidden>Sync now</button>
+      <button class="btn primary" id="sync-in" type="button">Sign in with Google</button>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <audio id="audio" preload="metadata"></audio>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
