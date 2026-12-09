@@ -5,7 +5,6 @@ import { Player } from './player.js';
 import { $, $$, esc, fmtTime, fmtDate, toast, download, fallbackCover, ask, confirmBox, icon, hydrateIcons } from './ui.js';
 import { SAMPLE_BOOK } from './sample.js';
 import { Sync } from './sync.js';
-import { AI_VOICES, AI_STYLES, aiKey, setAiKey, aiUsage, narration, sample as aiSample, splitForAi, cacheInfo, clearCache } from './narrator.js';
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -23,7 +22,7 @@ const S = {
   noteFilter: 'all',
 };
 
-const DEFAULTS = { theme: 'light', font: 'serif', size: 19, line: 1.6, margin: 'normal', mode: 'paged', align: 'left', voice: '', ttsRate: 1, engine: 'device', aiVoice: 'marin', aiStyle: 'warm' };
+const DEFAULTS = { theme: 'light', font: 'serif', size: 19, line: 1.6, margin: 'normal', mode: 'paged', align: 'left', voice: '', ttsRate: 1 };
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('rw.settings') || '{}') };
 const saveSettings = () => localStorage.setItem('rw.settings', JSON.stringify(settings));
 
@@ -314,7 +313,6 @@ async function deleteBookLocal(id) {
   }
   await db.del('books', id); await db.del('content', id); await db.del('tracks', id);
   for (const n of await db.byIndex('notes', 'bookId', id)) await db.del('notes', n.id);
-  await clearCache(id).catch(() => {});
   dropCover(id);
   await loadLibrary();
   updateMini();
@@ -659,10 +657,6 @@ function speakable(text) {
 }
 
 function startTTS(fromOffset) {
-  if (settings.engine === 'ai') {
-    if (!aiKey()) { toast('Add your OpenAI API key to use the AI narrator.', 4000); openDrawer('settings'); return; }
-    return startAI(fromOffset);
-  }
   if (!('speechSynthesis' in window)) return toast('Read-aloud isn’t supported in this browser');
   if (player.playing) player.pause();
   stopTTS();
@@ -711,12 +705,7 @@ function speakBlock(token) {
 
 function stopTTS() {
   tts.token++;
-  if (tts.ai) {
-    tts.abort?.abort();
-    narr.pause();
-    narr.removeAttribute('src');
-    tts.ai = false; tts.paused = false; tts.loading = false;
-  } else if (tts.on && 'speechSynthesis' in window) speechSynthesis.cancel();
+  if (tts.on && 'speechSynthesis' in window) speechSynthesis.cancel();
   tts.on = false;
   $$('.speaking').forEach((n) => n.classList.remove('speaking'));
   updateTTSButton();
@@ -724,186 +713,11 @@ function stopTTS() {
 
 function updateTTSButton() {
   const b = $('#btn-tts');
-  if (tts.ai) {
-    b.innerHTML = tts.loading ? `<span class="spin">${icon('speak')}</span>` : icon(tts.paused ? 'play' : 'pause');
-    b.title = tts.paused ? 'Resume AI narrator' : 'Pause AI narrator';
-  } else {
-    b.innerHTML = icon(tts.on ? 'stop' : 'speak');
-    b.title = tts.on ? 'Stop reading aloud' : 'Read aloud';
-  }
+  b.innerHTML = icon(tts.on ? 'stop' : 'speak');
+  b.title = tts.on ? 'Stop reading aloud' : 'Read aloud';
   b.classList.toggle('active', tts.on);
 }
-$('#btn-tts').onclick = () => {
-  if (tts.ai) return tts.paused ? resumeAI() : pauseAI();
-  tts.on ? stopTTS() : startTTS();
-};
-
-// ---------------------------------------------------------------- AI narrator playback
-// Plays human-sounding narration paragraph by paragraph through a real <audio> element,
-// so it keeps going with the screen locked and shows lock-screen controls.
-const narr = $('#narrator-audio');
-
-// iPhone/iPad only allow audio that starts from a tap. Playing a moment of silence
-// inside the tap "unlocks" the element for the paragraphs that follow.
-let silentUrl;
-function unlockNarrator() {
-  if (!silentUrl) {
-    const n = 800, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
-    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-    v.setUint32(24, 8000, true); v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-    w(36, 'data'); v.setUint32(40, n * 2, true);
-    silentUrl = URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
-  }
-  narr.src = silentUrl;
-  narr.play().catch(() => {});
-}
-
-function buildSegs(blocks) {
-  const segs = [];
-  blocks.forEach((b, bi) => { for (const text of splitForAi(speakable(b.text))) if (text) segs.push({ bi, text }); });
-  return segs;
-}
-
-function loadChapterSegs(from) {
-  tts.blocks = reader.blocks();
-  tts.segs = buildSegs(tts.blocks);
-  const bi = Math.max(0, tts.blocks.findIndex((b) => b.end > from));
-  tts.k = Math.max(0, tts.segs.findIndex((s) => s.bi >= bi));
-  tts.jobs = new Map();
-}
-
-function aiRequest(text) {
-  return narration({ bookId: S.current.id, text, voice: settings.aiVoice, style: settings.aiStyle, signal: tts.abort.signal });
-}
-
-function segAudio(k) {
-  if (!tts.jobs.has(k)) {
-    const p = aiRequest(tts.segs[k].text);
-    p.catch(() => {});
-    tts.jobs.set(k, p);
-  }
-  return tts.jobs.get(k);
-}
-
-// Near the end of a chapter, prepare the next chapter's opening so there's no gap.
-function prefetchNextChapter() {
-  const c = reader.chapter + 1;
-  if (c >= reader.chapters.length || tts.nextFetched === c) return;
-  tts.nextFetched = c;
-  const t = document.createElement('template');
-  t.innerHTML = reader.chapters[c].html;
-  const SEL = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,dd,dt,figcaption,td,th,div';
-  const first = [...t.content.querySelectorAll(SEL)].find((el) => !el.querySelector(SEL) && el.textContent.trim());
-  const text = first && splitForAi(speakable(first.textContent.replace(/\s+/g, ' ').trim()))[0];
-  if (text) aiRequest(text).catch(() => {});
-}
-
-function startAI(fromOffset) {
-  unlockNarrator();
-  if (player.playing) player.pause();
-  stopTTS();
-  unlockNarrator();
-  tts.on = true; tts.ai = true; tts.paused = false; tts.nextFetched = -1;
-  tts.abort = new AbortController();
-  loadChapterSegs(fromOffset ?? reader.offset);
-  updateTTSButton();
-  playSeg(tts.token);
-}
-
-async function playSeg(token) {
-  if (token !== tts.token || !tts.ai) return;
-  if (tts.k >= tts.segs.length) {
-    if (reader.chapter < reader.chapters.length - 1) {
-      reader.showChapter(reader.chapter + 1);
-      loadChapterSegs(0);
-      return playSeg(token);
-    }
-    toast('The end — that’s the whole book.');
-    return stopTTS();
-  }
-  const seg = tts.segs[tts.k];
-  const b = tts.blocks[seg.bi];
-  $$('.speaking').forEach((n) => n.classList.remove('speaking'));
-  b.el.classList.add('speaking');
-  if (!document.hidden) reader.ensureVisible(b.el);
-  const slow = setTimeout(() => { if (token === tts.token) { tts.loading = true; updateTTSButton(); } }, 350);
-  let blob;
-  try {
-    blob = await segAudio(tts.k);
-  } catch (e) {
-    clearTimeout(slow);
-    if (token !== tts.token || e.name === 'AbortError') return;
-    stopTTS();
-    toast(e.message, 7000);
-    if (['auth', 'voice', 'nokey'].includes(e.kind)) openDrawer('settings');
-    return;
-  }
-  clearTimeout(slow);
-  if (token !== tts.token) return;
-  tts.loading = false;
-  for (let j = tts.k + 1; j < Math.min(tts.segs.length, tts.k + 4); j++) segAudio(j);
-  if (tts.k >= tts.segs.length - 3) prefetchNextChapter();
-  if (narr._url) URL.revokeObjectURL(narr._url);
-  narr._url = URL.createObjectURL(blob);
-  tts.switching = true;
-  narr.src = narr._url;
-  setTimeout(() => { tts.switching = false; }, 0);
-  narr.playbackRate = settings.ttsRate;
-  narr.preservesPitch = true;
-  if (tts.paused) { updateTTSButton(); return; }
-  try { await narr.play(); }
-  catch { tts.paused = true; toast('Tap ▶ at the top to start the narrator'); }
-  updateTTSButton();
-}
-
-function pauseAI() { tts.paused = true; narr.pause(); updateTTSButton(); }
-function resumeAI() {
-  if (!tts.ai) return;
-  tts.paused = false;
-  if (narr.src && narr.src !== silentUrl && narr.readyState > 0 && !narr.ended) narr.play().catch(() => {});
-  else playSeg(tts.token);
-  updateTTSButton();
-}
-function skipAI(d) {
-  if (!tts.ai) return;
-  const curBi = tts.segs[tts.k]?.bi ?? 0;
-  const target = Math.max(0, Math.min(tts.blocks.length - 1, curBi + d));
-  tts.k = Math.max(0, tts.segs.findIndex((s) => s.bi >= target));
-  tts.paused = false;
-  playSeg(tts.token);
-}
-
-narr.addEventListener('ended', () => {
-  if (!tts.ai || narr.src === silentUrl) return;
-  tts.k++;
-  playSeg(tts.token);
-});
-narr.addEventListener('pause', () => { if (tts.ai && !tts.switching && !narr.ended && narr.src !== silentUrl && !tts.paused) { tts.paused = true; updateTTSButton(); } });
-narr.addEventListener('play', () => {
-  if (!tts.ai || narr.src === silentUrl) return;
-  if (tts.paused) { tts.paused = false; updateTTSButton(); }
-  if (!('mediaSession' in navigator)) return;
-  const ms = navigator.mediaSession;
-  const h = (k, f) => { try { ms.setActionHandler(k, f); } catch {} };
-  h('play', resumeAI);
-  h('pause', pauseAI);
-  h('nexttrack', () => skipAI(1));
-  h('previoustrack', () => skipAI(-1));
-  h('seekforward', () => { narr.currentTime = Math.min(narr.duration || 0, narr.currentTime + 15); });
-  h('seekbackward', () => { narr.currentTime = Math.max(0, narr.currentTime - 15); });
-  h('seekto', null);
-  try {
-    const u = coverUrl(S.current);
-    ms.metadata = new MediaMetadata({
-      title: reader.chapters[reader.chapter]?.title || S.current?.title || 'Readwell',
-      artist: 'AI narrator',
-      album: S.current?.title || '',
-      artwork: u ? [{ src: u, sizes: '512x512' }] : [],
-    });
-  } catch {}
-});
+$('#btn-tts').onclick = () => (tts.on ? stopTTS() : startTTS());
 
 // ---------------------------------------------------------------- player view
 function openPlayerView() {
@@ -1382,75 +1196,6 @@ function applySettings() {
   else reader.layout();
 }
 
-function aiSettingsHTML() {
-  const key = aiKey();
-  const used = aiUsage();
-  if (!key) return `
-    <div class="ai-box">
-      <p><b>Human-sounding narration</b> by OpenAI. It reads like an audiobook narrator, with natural pacing and emotion, and keeps playing when your screen is locked.</p>
-      <ol>
-        <li>Sign in at <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com/api-keys</a> and tap <b>Create new secret key</b>.</li>
-        <li>Add a little credit under <b>Billing</b> ($5 is plenty to start). Tip: set a monthly limit there too.</li>
-        <li>Paste the key here.</li>
-      </ol>
-      <div class="key-row"><input type="password" id="ai-key" placeholder="sk-…" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button class="btn primary sm" data-ai="save">Save</button></div>
-      <p class="hint">Costs about <b>$1 per hour</b> of listening (a typical novel is $5–15), paid to OpenAI from your account. The key is stored only on this device, sent only to OpenAI, and never synced or uploaded anywhere else. Paragraphs you've heard are saved on the device, so listening again is free.</p>
-    </div>`;
-  return `
-    <div class="set-group"><label>Narrator</label>
-      <div class="voice-row"><select data-select="aiVoice">${AI_VOICES.map(([v, label]) =>
-        `<option value="${v}" ${v === settings.aiVoice ? 'selected' : ''}>${esc(label)}</option>`).join('')}</select>
-        <button class="btn sm" data-ai="try">${icon('play')}<span>Try</span></button></div></div>
-    <div class="set-group"><label>Style</label>
-      <div class="seg wrap">${Object.entries(AI_STYLES).map(([k, [label]]) =>
-        `<button data-set="aiStyle" data-v="${k}" class="${settings.aiStyle === k ? 'on' : ''}">${label}</button>`).join('')}</div></div>
-    <div class="ai-meta">
-      <span>Estimated spent on this device: <b>$${used.dollars.toFixed(2)}</b></span>
-      <span id="ai-cache" class="muted"></span>
-      <span class="ai-actions"><button class="link-btn" data-ai="clear">Clear saved narration</button> · <button class="link-btn" data-ai="remove">Remove API key</button></span>
-    </div>`;
-}
-
-let aiSampleAudio;
-async function handleAiAction(act, body) {
-  if (act === 'save') {
-    const v = $('#ai-key').value.trim();
-    if (!/^sk-[\w-]{20,}$/.test(v)) return toast('That doesn’t look like an OpenAI key. It should start with “sk-”.', 5000);
-    setAiKey(v);
-    toast('Key saved on this device. Tap “Try” to hear a narrator.');
-    return renderSettings(body);
-  }
-  if (act === 'remove') {
-    if (!(await confirmBox('Remove your OpenAI key from this device?', 'Remove'))) return;
-    setAiKey('');
-    stopTTS();
-    return renderSettings(body);
-  }
-  if (act === 'clear') {
-    await clearCache();
-    toast('Saved narration cleared');
-    return renderSettings(body);
-  }
-  if (act === 'try') {
-    const btn = body.querySelector('[data-ai="try"]');
-    stopTTS();
-    if (player.playing) player.pause();
-    aiSampleAudio = aiSampleAudio || new Audio();
-    aiSampleAudio.pause();
-    btn.disabled = true;
-    btn.innerHTML = `<span class="spin">${icon('speak')}</span><span>…</span>`;
-    try {
-      const blob = await aiSample(settings.aiVoice, settings.aiStyle);
-      aiSampleAudio.src = URL.createObjectURL(blob);
-      aiSampleAudio.playbackRate = settings.ttsRate;
-      await aiSampleAudio.play().catch(() => toast('Tap Try again to play the sample'));
-    } catch (e) { toast(e.message, 6000); }
-    btn.disabled = false;
-    btn.innerHTML = `${icon('play')}<span>Try</span>`;
-  }
-}
-
 function renderSettings(body) {
   const voices = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
   const opt = (name, v, label) => `<button data-set="${name}" data-v="${v}" class="${String(settings[name]) === String(v) ? 'on' : ''}">${label}</button>`;
@@ -1472,30 +1217,19 @@ function renderSettings(body) {
       <div class="seg">${opt('align', 'left', 'Left')}${opt('align', 'justify', 'Justified')}</div></div>
     <div class="set-group"><label>Layout</label>
       <div class="seg">${opt('mode', 'paged', 'Pages')}${opt('mode', 'scroll', 'Scroll')}</div></div>
-    <h4 class="set-h">Read aloud</h4>
-    <div class="set-group"><label>Voice</label>
-      <div class="seg">${opt('engine', 'device', 'Device voice')}${opt('engine', 'ai', 'AI narrator')}</div></div>
-    ${settings.engine === 'ai' ? aiSettingsHTML() : `    <div class="set-group"><label>Device voice</label>
+    <div class="set-group"><label>Read-aloud voice</label>
       <div class="voice-row"><select data-select="voice"><option value="">Best available${rankedVoices()[0] ? ' (' + esc(rankedVoices()[0].name) + ')' : ''}</option>${rankedVoices().filter((v) => voiceTier(v) > -5).map((v) =>
         `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})${voiceLabel(v)}</option>`).join('')}</select>
         <button class="btn sm" data-preview="1">${icon('play')}<span>Try</span></button></div>
       ${rankedVoices().some((v) => voiceTier(v) >= 2) ? '' : `<p class="hint">${/iPad|iPhone|Macintosh/.test(navigator.userAgent)
         ? 'For a much more human voice: open the <b>Settings</b> app → <b>Accessibility</b> → <b>Spoken Content</b> → <b>Voices</b> → <b>English</b>, and download a voice marked <b>Premium</b> or <b>Enhanced</b> (for example Ava, Zoe or Evan). Then come back and pick it here.'
         : 'For a much more human voice, install a “Natural” or “Enhanced” voice in your system’s speech settings, or use Microsoft Edge, which includes natural voices.'}</p>`}</div>
-`}
-    <div class="set-group"><label>Reading speed <span class="muted" id="tts-val">${settings.ttsRate}×</span></label>
+    <div class="set-group"><label>Read-aloud speed <span class="muted" id="tts-val">${settings.ttsRate}×</span></label>
       <input type="range" min="0.5" max="2.5" step="0.1" value="${settings.ttsRate}" data-range="ttsRate"></div>`;
-  if (settings.engine === 'ai' && aiKey()) cacheInfo().then(({ count, bytes }) => {
-    const el = $('#ai-cache');
-    if (el && count) el.textContent = `Saved narration: ${count} paragraphs, ${(bytes / 1048576).toFixed(1)} MB`;
-  }).catch(() => {});
   body.onclick = (e) => {
-    const ai = e.target.closest('[data-ai]');
-    if (ai) return handleAiAction(ai.dataset.ai, body);
     const b = e.target.closest('[data-set]');
     if (b) {
       const k = b.dataset.set;
-      if ((k === 'engine' || k === 'aiStyle') && tts.on) stopTTS();
       settings[k] = typeof DEFAULTS[k] === 'number' ? Number(b.dataset.v) : b.dataset.v;
       saveSettings(); applySettings(); renderSettings(body);
       return;
@@ -1519,16 +1253,15 @@ function renderSettings(body) {
       const k = r.dataset.range;
       settings[k] = Number(r.value);
       if (k === 'size') $('#size-val').textContent = settings.size + 'px';
-      if (k === 'ttsRate') { $('#tts-val').textContent = settings.ttsRate + '×'; narr.playbackRate = settings.ttsRate; }
+      if (k === 'ttsRate') $('#tts-val').textContent = settings.ttsRate + '×';
       saveSettings();
       if (k === 'size') { clearTimeout(body._t); body._t = setTimeout(applySettings, 120); }
     }
   };
   body.onchange = (e) => {
     const s = e.target.closest('[data-select]');
-    if (s) { settings[s.dataset.select] = s.value; saveSettings(); if (s.dataset.select === 'aiVoice' && tts.ai) stopTTS(); }
+    if (s) { settings[s.dataset.select] = s.value; saveSettings(); }
   };
-  body.onkeydown = (e) => { if (e.key === 'Enter' && e.target.id === 'ai-key') handleAiAction('save', body); };
 }
 if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { if (S.drawer === 'settings') renderDrawer(); });
 

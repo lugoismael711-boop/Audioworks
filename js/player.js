@@ -35,12 +35,6 @@ export class Player extends EventTarget {
       else fire('state');
     });
 
-    this.claimMediaSession();
-    audio.addEventListener('play', () => { this.claimMediaSession(); this._meta(); });
-  }
-
-  // Lock-screen / headphone controls (shared with the AI narrator; whoever plays owns them)
-  claimMediaSession() {
     if ('mediaSession' in navigator) {
       const ms = navigator.mediaSession;
       const h = (k, f) => { try { ms.setActionHandler(k, f); } catch {} };
