@@ -1,6 +1,6 @@
 // Tiny IndexedDB wrapper. Everything stays on the device.
 const DB_NAME = 'readwell';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise;
 
@@ -19,6 +19,11 @@ function open() {
       // notes: highlights, notes, audio bookmarks
       if (!db.objectStoreNames.contains('notes')) {
         const s = db.createObjectStore('notes', { keyPath: 'id' });
+        s.createIndex('bookId', 'bookId');
+      }
+      // narration: AI narrator audio cached per paragraph
+      if (!db.objectStoreNames.contains('narration')) {
+        const s = db.createObjectStore('narration', { keyPath: 'key' });
         s.createIndex('bookId', 'bookId');
       }
     };

@@ -20,6 +20,12 @@ It runs in the browser and you can install it like an app. Everything stays on y
 - Lock-screen and headphone controls (Media Session)
 - A mini player at the bottom keeps playing while you move around the app
 
+**AI narrator (optional)**
+- Human-sounding narration from OpenAI (`gpt-4o-mini-tts`), with 13 voices and 4 styles (Warm narrator, Calm, Storyteller, Clear & neutral)
+- It plays as real audio, so it keeps going with the screen locked and has lock-screen controls. The current paragraph is highlighted and the pages turn on their own.
+- Uses your own OpenAI API key (Aa → Read aloud → AI narrator). The key is stored only on that device and sent only to OpenAI.
+- About $1 per hour of listening. Narration you've already heard is saved on the device, so listening again is free.
+
 **Read and listen together**
 - Select an ebook and its audio files at the same time to make one combined book, or add audio to any book later from its ⋯ menu
 - Switch between the page and the player with one tap. Each keeps its own saved position.
@@ -94,6 +100,7 @@ js/zip.js           tiny ZIP reader for EPUB (uses the native DecompressionStrea
 js/db.js            IndexedDB storage
 js/ui.js            icons, dialogs, helpers
 js/sample.js        built-in sample book
+js/narrator.js      AI narrator (OpenAI text-to-speech, on-device cache)
 js/sync.js          Google Drive sync engine (merge, upload, on-demand download)
 js/config.js        Google Client ID for sync
 sw.js               offline cache
