@@ -1,5 +1,5 @@
 // Offline support: cache the app shell, serve it cache-first.
-const VERSION = 'readwell-v6';
+const VERSION = 'readwell-v7';
 const SHELL = [
   './', 'index.html', 'css/styles.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/db.js', 'js/zip.js', 'js/importers.js', 'js/reader.js', 'js/player.js', 'js/ui.js', 'js/sample.js', 'js/sync.js', 'js/config.js',

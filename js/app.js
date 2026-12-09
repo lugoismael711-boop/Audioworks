@@ -603,8 +603,57 @@ function chunk(text) {
   return out;
 }
 
+// Pick the most natural-sounding voice available. Premium/Enhanced (iPhone, iPad, Mac),
+// "Natural"/"Neural" (Edge, Windows) and Google (Chrome) voices sound far more human
+// than the compact defaults. Novelty voices are never chosen.
+const NOVELTY = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|rocko|shelley|eddy|flo|reed|sandy)\b/i;
+function voiceTier(v) {
+  if (/premium/i.test(v.name)) return 3;
+  if (/enhanced|natural|neural|online/i.test(v.name)) return 2;
+  if (/google/i.test(v.name)) return 1.5;
+  return NOVELTY.test(v.name) ? -5 : 0;
+}
+function voiceLabel(v) {
+  const t = voiceTier(v);
+  return t >= 3 ? ' · most natural' : t >= 2 ? ' · natural' : '';
+}
+function rankedVoices() {
+  const want = (document.documentElement.lang || navigator.language || 'en').slice(0, 2).toLowerCase();
+  const pref = (navigator.language || 'en-US').toLowerCase();
+  return speechSynthesis.getVoices()
+    .map((v) => {
+      const lang = v.lang.toLowerCase().replace('_', '-');
+      let score = voiceTier(v) * 10;
+      if (lang.startsWith(want)) score += 100;
+      if (lang === pref) score += 5;
+      if (v.default) score += 1;
+      return { v, score };
+    })
+    .sort((a, b) => b.score - a.score || a.v.name.localeCompare(b.v.name))
+    .map((x) => x.v);
+}
 function voice() {
-  return speechSynthesis.getVoices().find((v) => v.voiceURI === settings.voice) || null;
+  const all = speechSynthesis.getVoices();
+  return all.find((v) => v.voiceURI === settings.voice) || rankedVoices()[0] || null;
+}
+
+// Pauses between blocks, in milliseconds, so it breathes like a person reading.
+function pauseAfter(el) {
+  const tag = el.tagName;
+  if (/^H[1-6]$/.test(tag)) return 750;
+  if (tag === 'LI' || tag === 'DT' || tag === 'TD' || tag === 'TH') return 250;
+  return 420;
+}
+
+// Light clean-up so the voice doesn't read symbols literally or stumble.
+function speakable(text) {
+  return text
+    .replace(/\[\d+\]|\*/g, '')                     // footnote markers, asterisks
+    .replace(/[—–]/g, ', ')                           // dashes become a short pause
+    .replace(/\s*[•·]\s*/g, ', ')
+    .replace(/\.{3}|…/g, '… ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function startTTS(fromOffset) {
@@ -633,15 +682,20 @@ function speakBlock(token) {
   const b = tts.blocks[tts.i];
   b.el.classList.add('speaking');
   reader.ensureVisible(b.el);
-  const chunks = chunk(b.text);
+  const chunks = chunk(speakable(b.text));
   let k = 0;
+  const v = voice();
   const sayNext = () => {
     if (token !== tts.token) return;
-    if (k >= chunks.length) { tts.i++; return speakBlock(token); }
+    if (k >= chunks.length) {
+      tts.i++;
+      const gap = pauseAfter(b.el) / Math.max(0.6, settings.ttsRate);
+      return setTimeout(() => speakBlock(token), gap);
+    }
     const u = new SpeechSynthesisUtterance(chunks[k++]);
-    const v = voice();
     if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = settings.ttsRate;
+    u.rate = settings.ttsRate * (/premium|enhanced/i.test(v?.name || '') ? 1 : 0.96);
+    u.pitch = 1;
     u.onend = sayNext;
     u.onerror = (ev) => { if (ev.error !== 'interrupted' && ev.error !== 'canceled') sayNext(); };
     speechSynthesis.speak(u);
@@ -1164,8 +1218,12 @@ function renderSettings(body) {
     <div class="set-group"><label>Layout</label>
       <div class="seg">${opt('mode', 'paged', 'Pages')}${opt('mode', 'scroll', 'Scroll')}</div></div>
     <div class="set-group"><label>Read-aloud voice</label>
-      <select data-select="voice"><option value="">System default</option>${voices.map((v) =>
-        `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select></div>
+      <div class="voice-row"><select data-select="voice"><option value="">Best available${rankedVoices()[0] ? ' (' + esc(rankedVoices()[0].name) + ')' : ''}</option>${rankedVoices().filter((v) => voiceTier(v) > -5).map((v) =>
+        `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voice ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})${voiceLabel(v)}</option>`).join('')}</select>
+        <button class="btn sm" data-preview="1">${icon('play')}<span>Try</span></button></div>
+      ${rankedVoices().some((v) => voiceTier(v) >= 2) ? '' : `<p class="hint">${/iPad|iPhone|Macintosh/.test(navigator.userAgent)
+        ? 'For a much more human voice: open the <b>Settings</b> app → <b>Accessibility</b> → <b>Spoken Content</b> → <b>Voices</b> → <b>English</b>, and download a voice marked <b>Premium</b> or <b>Enhanced</b> (for example Ava, Zoe or Evan). Then come back and pick it here.'
+        : 'For a much more human voice, install a “Natural” or “Enhanced” voice in your system’s speech settings, or use Microsoft Edge, which includes natural voices.'}</p>`}</div>
     <div class="set-group"><label>Read-aloud speed <span class="muted" id="tts-val">${settings.ttsRate}×</span></label>
       <input type="range" min="0.5" max="2.5" step="0.1" value="${settings.ttsRate}" data-range="ttsRate"></div>`;
   body.onclick = (e) => {
@@ -1174,6 +1232,16 @@ function renderSettings(body) {
       const k = b.dataset.set;
       settings[k] = typeof DEFAULTS[k] === 'number' ? Number(b.dataset.v) : b.dataset.v;
       saveSettings(); applySettings(); renderSettings(body);
+      return;
+    }
+    if (e.target.closest('[data-preview]')) {
+      stopTTS();
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance('The lighthouse keeper had not seen a ship in eleven days. Each evening she climbed the hundred and four steps, and wound the clockwork.');
+      const v = voice();
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = settings.ttsRate;
+      speechSynthesis.speak(u);
       return;
     }
     const s = e.target.closest('[data-step]');
