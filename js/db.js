@@ -1,6 +1,6 @@
 // Tiny IndexedDB wrapper. Everything stays on the device.
 const DB_NAME = 'readwell';
-const DB_VERSION = 1;
+const DB_VERSION = 3;
 
 let dbPromise;
 
@@ -21,6 +21,8 @@ function open() {
         const s = db.createObjectStore('notes', { keyPath: 'id' });
         s.createIndex('bookId', 'bookId');
       }
+      // v2 briefly had an AI-narration cache; it was removed
+      if (db.objectStoreNames.contains('narration')) db.deleteObjectStore('narration');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);

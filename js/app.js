@@ -1372,6 +1372,10 @@ if (isIOS && !standalone && !localStorage.getItem('rw.tipDismissed')) $('#instal
 $('#install-tip-close').onclick = () => { $('#install-tip').hidden = true; localStorage.setItem('rw.tipDismissed', '1'); };
 
 // ---------------------------------------------------------------- boot
+// remove anything left by the short-lived paid AI narrator option
+for (const k of ['rw.openaiKey', 'rw.aiChars']) localStorage.removeItem(k);
+if (settings.engine) { delete settings.engine; delete settings.aiVoice; delete settings.aiStyle; saveSettings(); }
+
 hydrateIcons();
 applySettings();
 updatePlayIcons();
